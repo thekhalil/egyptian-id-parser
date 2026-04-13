@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Egyptian ID Parser</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 2rem 1rem;
+      color: #1a202c;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+      padding: 2.5rem 2rem;
+      width: 100%;
+      max-width: 540px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 2rem;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: #1a202c;
+      line-height: 1.2;
+    }
+
+    h1 span {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 400;
+      color: #718096;
+      margin-top: 2px;
+    }
+
+    /* ── Input ── */
+    .input-group {
+      position: relative;
+      margin-bottom: 1.5rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #4a5568;
+      margin-bottom: 0.4rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    #eid-input {
+      width: 100%;
+      padding: 0.85rem 3.5rem 0.85rem 1rem;
+      font-size: 1.3rem;
+      letter-spacing: 0.18em;
+      font-family: 'Courier New', monospace;
+      border: 2px solid #e2e8f0;
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      color: #2d3748;
+      background: #f7fafc;
+    }
+
+    #eid-input:focus {
+      border-color: #c53030;
+      box-shadow: 0 0 0 3px rgba(197,48,48,0.12);
+      background: #fff;
+    }
+
+    #eid-input.valid   { border-color: #38a169; background: #fff; }
+    #eid-input.invalid { border-color: #e53e3e; background: #fff; }
+
+    .counter {
+      position: absolute;
+      right: 0.9rem;
+      bottom: 50%;
+      transform: translateY(50%);
+      font-size: 0.75rem;
+      color: #a0aec0;
+      font-family: monospace;
+      pointer-events: none;
+    }
+
+    /* ── Result cards ── */
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.9rem;
+      margin-bottom: 1.2rem;
+    }
+
+    .result-item {
+      background: #f7fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      transition: border-color 0.2s, background 0.2s;
+      min-height: 90px;
+    }
+
+    .result-item.full-width { grid-column: 1 / -1; min-height: auto; }
+
+    .result-item.has-value {
+      background: #fff;
+      border-color: #cbd5e0;
+    }
+
+    .result-item.has-error {
+      background: #fff5f5;
+      border-color: #feb2b2;
+    }
+
+    .result-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #718096;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .result-icon {
+      font-size: 1.1rem;
+      margin-bottom: 0.1rem;
+    }
+
+    .result-value {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #1a202c;
+      min-height: 1.4em;
+    }
+
+    .result-value.empty {
+      color: #cbd5e0;
+      font-weight: 400;
+    }
+
+    .result-value.error {
+      color: #c53030;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+
+    .result-sub {
+      font-size: 0.78rem;
+      color: #a0aec0;
+      min-height: 1em;
+    }
+
+    /* partial date parts */
+    .date-part-filled { color: #1a202c; }
+    .date-part-empty  { color: #cbd5e0; }
+
+    /* Gender badge */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .badge-male   { background: #ebf8ff; color: #2b6cb0; }
+    .badge-female { background: #fff5f7; color: #b83280; }
+
+    /* ── Segment bar ── */
+    .id-segments {
+      background: #1a202c;
+      border-radius: 10px;
+      padding: 1rem 1.1rem 0.7rem;
+      font-family: 'Courier New', monospace;
+      font-size: 0.95rem;
+      display: flex;
+    }
+
+    .seg {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .seg-digits {
+      letter-spacing: 0.12em;
+      padding: 0 3px;
+    }
+
+    .seg-label {
+      font-size: 0.55rem;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-top: 4px;
+      opacity: 0.6;
+    }
+
+    .seg-century .seg-digits { color: #f6ad55; }
+    .seg-dob     .seg-digits { color: #68d391; }
+    .seg-gov     .seg-digits { color: #63b3ed; }
+    .seg-serial  .seg-digits { color: #fc8181; }
+    .seg-check   .seg-digits { color: #b794f4; }
+
+    .seg-century .seg-label  { color: #f6ad55; }
+    .seg-dob     .seg-label  { color: #68d391; }
+    .seg-gov     .seg-label  { color: #63b3ed; }
+    .seg-serial  .seg-label  { color: #fc8181; }
+    .seg-check   .seg-label  { color: #b794f4; }
+
+    .dim { opacity: 0.25; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 1rem;
+      margin-top: 0.6rem;
+    }
+
+    .legend-item {
+      font-size: 0.72rem;
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+      color: #4a5568;
+    }
+
+    .legend-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .dot-century { background: #f6ad55; }
+    .dot-dob     { background: #68d391; }
+    .dot-gov     { background: #63b3ed; }
+    .dot-serial  { background: #fc8181; }
+    .dot-check   { background: #b794f4; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="card-header">
+      <span style="font-size:2rem;line-height:1">🪪</span>
+      <h1>Egyptian National ID Parser
+        <span>بطاقة الرقم القومي المصري</span>
+      </h1>
+    </div>
+
+    <div class="input-group">
+      <label for="eid-input">National ID Number</label>
+      <input
+        id="eid-input"
+        type="text"
+        inputmode="numeric"
+        maxlength="14"
+        placeholder="_ _ _ _ _ _ _ _ _ _ _ _ _ _"
+        autocomplete="off"
+        oninput="handleInput(this)"
+      />
+      <span class="counter" id="counter">0 / 14</span>
+    </div>
+
+    <!-- Always-visible result cards -->
+    <div class="result-grid">
+
+      <div class="result-item full-width" id="card-birthdate">
+        <span class="result-label">Birth Date</span>
+        <span class="result-icon">🎂</span>
+        <span class="result-value empty" id="val-birthdate">—</span>
+        <span class="result-sub" id="val-age"></span>
+      </div>
+
+      <div class="result-item" id="card-gender">
+        <span class="result-label">Gender</span>
+        <span class="result-icon">👤</span>
+        <span class="result-value empty" id="val-gender">—</span>
+      </div>
+
+      <div class="result-item" id="card-gov">
+        <span class="result-label">Birth Governorate</span>
+        <span class="result-icon">📍</span>
+        <span class="result-value empty" id="val-gov">—</span>
+        <span class="result-sub" id="val-gov-code"></span>
+      </div>
+
+    </div>
+
+    <!-- Segment bar — always visible -->
+    <div class="id-segments" aria-label="ID breakdown">
+      <div class="seg seg-century">
+        <span class="seg-digits" id="seg-century">_</span>
+        <span class="seg-label">Century</span>
+      </div>
+      <div class="seg seg-dob">
+        <span class="seg-digits" id="seg-dob">______</span>
+        <span class="seg-label">YYMMDD</span>
+      </div>
+      <div class="seg seg-gov">
+        <span class="seg-digits" id="seg-gov">__</span>
+        <span class="seg-label">Gov.</span>
+      </div>
+      <div class="seg seg-serial">
+        <span class="seg-digits" id="seg-serial">____</span>
+        <span class="seg-label">Serial</span>
+      </div>
+      <div class="seg seg-check">
+        <span class="seg-digits" id="seg-check">_</span>
+        <span class="seg-label">Check</span>
+      </div>
+    </div>
+    <div class="legend">
+      <span class="legend-item"><span class="legend-dot dot-century"></span>Century</span>
+      <span class="legend-item"><span class="legend-dot dot-dob"></span>Date of Birth</span>
+      <span class="legend-item"><span class="legend-dot dot-gov"></span>Governorate</span>
+      <span class="legend-item"><span class="legend-dot dot-serial"></span>Serial (gender)</span>
+      <span class="legend-item"><span class="legend-dot dot-check"></span>Check digit</span>
+    </div>
+  </div>
+
+  <script>
+    const GOVERNORATES = {
+      '01': 'Cairo',        '02': 'Alexandria',    '03': 'Port Said',
+      '04': 'Suez',         '11': 'Damietta',      '12': 'Dakahlia',
+      '13': 'Sharqia',      '14': 'Qalyubia',      '15': 'Kafr El Sheikh',
+      '16': 'Gharbia',      '17': 'Monufia',       '18': 'Beheira',
+      '19': 'Ismailia',     '21': 'Giza',          '22': 'Beni Suef',
+      '23': 'Fayoum',       '24': 'Minya',         '25': 'Asyut',
+      '26': 'Sohag',        '27': 'Qena',          '28': 'Aswan',
+      '29': 'Luxor',        '31': 'Red Sea',        '32': 'New Valley',
+      '33': 'Matruh',       '34': 'North Sinai',   '35': 'South Sinai',
+      '88': 'Outside the Republic',
+    };
+
+    const MONTHS = [
+      'January','February','March','April','May','June',
+      'July','August','September','October','November','December'
+    ];
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    function pad(str, len) {
+      // Pad a partial string with dim underscores to reach `len` chars
+      const typed   = String(str ?? '');
+      const missing = len - typed.length;
+      if (missing <= 0) return typed;
+      return typed + '_'.repeat(missing);
+    }
+
+    // Render a segment with typed chars + dim placeholders for missing positions
+    function renderSeg(typed, totalLen) {
+      const chars = typed.split('');
+      let html = '';
+      for (let i = 0; i < totalLen; i++) {
+        if (i < chars.length) html += chars[i];
+        else html += `<span class="dim">_</span>`;
+      }
+      return html;
+    }
+
+    // ── Set card state ────────────────────────────────────────────────────────
+
+    function setCard(cardId, state) { // state: '' | 'has-value' | 'has-error'
+      const el = document.getElementById(cardId);
+      el.classList.remove('has-value', 'has-error');
+      if (state) el.classList.add(state);
+    }
+
+    function setValue(elId, html, state) { // state: 'empty' | '' | 'error'
+      const el = document.getElementById(elId);
+      el.innerHTML = html;
+      el.className = 'result-value' + (state ? ' ' + state : '');
+    }
+
+    function setSub(elId, text) {
+      document.getElementById(elId).textContent = text;
+    }
+
+    // ── Incremental parser ────────────────────────────────────────────────────
+
+    function updateAll(id) {
+      const len = id.length;
+
+      updateSegmentBar(id);
+      updateBirthDate(id, len);
+      updateGovernorate(id, len);
+      updateGender(id, len);
+    }
+
+    // ── Birth date (needs digits 1–7, reveals progressively) ─────────────────
+
+    function updateBirthDate(id, len) {
+      if (len === 0) {
+        setCard('card-birthdate', '');
+        setValue('val-birthdate', '—', 'empty');
+        setSub('val-age', '');
+        return;
+      }
+
+      const centuryDigit = id[0];
+      let century;
+      if      (centuryDigit === '2') century = 1900;
+      else if (centuryDigit === '3') century = 2000;
+      else {
+        setCard('card-birthdate', 'has-error');
+        setValue('val-birthdate', `Invalid century digit "${centuryDigit}"`, 'error');
+        setSub('val-age', 'Must be 2 (1900s) or 3 (2000s)');
+        return;
+      }
+
+      // We have at least a valid century
+      const yy = id.slice(1, Math.min(len, 3));
+      const mm = id.slice(3, Math.min(len, 5));
+      const dd = id.slice(5, Math.min(len, 7));
+
+      const year  = len >= 3 ? century + parseInt(id.slice(1, 3), 10) : null;
+      const month = len >= 5 ? parseInt(id.slice(3, 5), 10) : null;
+      const day   = len >= 7 ? parseInt(id.slice(5, 7), 10) : null;
+
+      // Validate month if available
+      if (month !== null && (month < 1 || month > 12)) {
+        setCard('card-birthdate', 'has-error');
+        setValue('val-birthdate', `Invalid month "${id.slice(3,5)}"`, 'error');
+        setSub('val-age', '');
+        return;
+      }
+
+      // Validate day if available
+      if (day !== null && (day < 1 || day > 31)) {
+        setCard('card-birthdate', 'has-error');
+        setValue('val-birthdate', `Invalid day "${id.slice(5,7)}"`, 'error');
+        setSub('val-age', '');
+        return;
+      }
+
+      // Validate full date if all three parts are available
+      if (year !== null && month !== null && day !== null) {
+        const d = new Date(year, month - 1, day);
+        if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) {
+          setCard('card-birthdate', 'has-error');
+          setValue('val-birthdate', `Invalid date: ${String(day).padStart(2,'0')}/${String(month).padStart(2,'0')}/${year}`, 'error');
+          setSub('val-age', '');
+          return;
+        }
+      }
+
+      // Build a progressive date string
+      // Show what we know and dim what we don't
+      setCard('card-birthdate', 'has-value');
+
+      let dateHtml = '';
+
+      if (day !== null && month !== null && year !== null) {
+        // Full date
+        dateHtml = `${MONTHS[month - 1]} ${day}, ${year}`;
+        // Calculate age
+        const today = new Date();
+        let age = today.getFullYear() - year;
+        const hadBirthday = today.getMonth() > month - 1 ||
+          (today.getMonth() === month - 1 && today.getDate() >= day);
+        if (!hadBirthday) age--;
+        setSub('val-age', `${age} years old`);
+      } else if (month !== null && year !== null) {
+        // Year + month known, day pending
+        dateHtml = `${MONTHS[month - 1]} <span class="date-part-empty">??,</span> ${year}`;
+        setSub('val-age', '');
+      } else if (year !== null) {
+        // Year known, month/day pending
+        const centuryStr = century === 1900 ? '1900s' : '2000s';
+        dateHtml = `${year}, <span class="date-part-empty">month &amp; day pending</span>`;
+        setSub('val-age', '');
+      } else {
+        // Only century known
+        const centuryStr = century === 1900 ? '1900s' : '2000s';
+        dateHtml = `<span class="date-part-empty">${centuryStr} — year pending</span>`;
+        setSub('val-age', '');
+      }
+
+      setValue('val-birthdate', dateHtml, '');
+    }
+
+    // ── Governorate (needs digits 8–9) ────────────────────────────────────────
+
+    function updateGovernorate(id, len) {
+      if (len < 9) {
+        setCard('card-gov', '');
+        setValue('val-gov', '—', 'empty');
+        setSub('val-gov-code', '');
+        return;
+      }
+
+      const govCode = id.slice(7, 9);
+      const gov = GOVERNORATES[govCode];
+
+      if (!gov) {
+        setCard('card-gov', 'has-error');
+        setValue('val-gov', `Unknown code "${govCode}"`, 'error');
+        setSub('val-gov-code', '');
+      } else {
+        setCard('card-gov', 'has-value');
+        setValue('val-gov', gov, '');
+        setSub('val-gov-code', `Code: ${govCode}`);
+      }
+    }
+
+    // ── Gender (needs digits 10–13, i.e. full serial) ─────────────────────────
+
+    function updateGender(id, len) {
+      if (len < 13) {
+        setCard('card-gender', '');
+        setValue('val-gender', '—', 'empty');
+        return;
+      }
+
+      const serial    = id.slice(9, 13);
+      const serialNum = parseInt(serial, 10);
+      const isMale    = serialNum % 2 !== 0;
+
+      setCard('card-gender', 'has-value');
+      document.getElementById('val-gender').className = 'result-value';
+      document.getElementById('val-gender').innerHTML =
+        `<span class="badge ${isMale ? 'badge-male' : 'badge-female'}">${isMale ? '♂ Male' : '♀ Female'}</span>`;
+    }
+
+    // ── Segment bar ───────────────────────────────────────────────────────────
+
+    function updateSegmentBar(id) {
+      const len = id.length;
+
+      document.getElementById('seg-century').innerHTML = renderSeg(id.slice(0, 1), 1);
+      document.getElementById('seg-dob').innerHTML     = renderSeg(id.slice(1, Math.min(len, 7)), 6);
+      document.getElementById('seg-gov').innerHTML     = renderSeg(id.slice(7, Math.min(len, 9)), 2);
+      document.getElementById('seg-serial').innerHTML  = renderSeg(id.slice(9, Math.min(len, 13)), 4);
+      document.getElementById('seg-check').innerHTML   = renderSeg(id.slice(13, 14), 1);
+    }
+
+    // ── Input handler ─────────────────────────────────────────────────────────
+
+    function handleInput(input) {
+      const digits = input.value.replace(/\D/g, '').slice(0, 14);
+      input.value  = digits;
+      const len    = digits.length;
+
+      document.getElementById('counter').textContent = `${len} / 14`;
+
+      // Update input border state once we have enough data to judge
+      input.classList.remove('valid', 'invalid');
+      if (len === 14) {
+        // Check overall validity by running all validations
+        const allValid = isFullyValid(digits);
+        input.classList.add(allValid ? 'valid' : 'invalid');
+      }
+
+      updateAll(digits);
+    }
+
+    function isFullyValid(id) {
+      if (id.length !== 14) return false;
+      const c = id[0];
+      if (c !== '2' && c !== '3') return false;
+      const century = c === '2' ? 1900 : 2000;
+      const year  = century + parseInt(id.slice(1, 3), 10);
+      const month = parseInt(id.slice(3, 5), 10);
+      const day   = parseInt(id.slice(5, 7), 10);
+      if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+      const d = new Date(year, month - 1, day);
+      if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return false;
+      if (!GOVERNORATES[id.slice(7, 9)]) return false;
+      return true;
+    }
+  </script>
+</body>
+</html>
